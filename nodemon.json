@@ -1,0 +1,24 @@
+{
+  "watch": [
+    "index.js",
+    "config",
+    "middleware",
+    "models",
+    "routes",
+    "services"
+  ],
+  "ext": "js,json",
+  "ignore": [
+    "node_modules",
+    "*.log",
+    "*.sql",
+    ".env",
+    ".git",
+    "database",
+    "testing.sql",
+    "README.md",
+    ".gitignore"
+  ],
+  "delay": 1000,
+  "verbose": false
+}

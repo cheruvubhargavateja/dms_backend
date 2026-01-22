@@ -3,13 +3,15 @@
  * Handles all errors in the application
  */
 
+const { logError } = require('./loggingMiddleware');
+
 const errorMiddleware = (err, req, res, next) => {
   // Default error
   let error = { ...err };
   error.message = err.message;
 
-  // Log error for debugging
-  console.error('Error:', err);
+  // Log error with colored output (req might be undefined in some error cases)
+  logError(err, req || {});
 
   // Sequelize validation error
   if (err.name === 'SequelizeValidationError') {

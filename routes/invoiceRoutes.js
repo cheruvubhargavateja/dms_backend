@@ -8,6 +8,7 @@ const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
 const {
   getUserInvoices,
+  getUserInvoicesPaginated,
   getInvoiceById,
   createInvoice,
   updateInvoice,
@@ -16,11 +17,29 @@ const {
 
 /**
  * @route   GET /api/invoices
- * @desc    Get all invoices for current user
+ * @desc    Get all invoices for current user (with optional pagination)
  * @access  Private
  */
 router.get('/', authMiddleware, async (req, res, next) => {
   try {
+    const { page, limit, search } = req.query;
+
+    // If pagination params are provided, use paginated endpoint
+    if (page || limit || search) {
+      const result = await getUserInvoicesPaginated(req.user.id, {
+        page: page || 1,
+        limit: limit || 10,
+        search: search || ''
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: result.invoices,
+        pagination: result.pagination
+      });
+    }
+
+    // Otherwise, return all invoices (backward compatibility)
     const invoices = await getUserInvoices(req.user.id);
 
     res.status(200).json({

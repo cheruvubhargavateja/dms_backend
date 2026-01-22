@@ -81,7 +81,7 @@ const Invoice = sequelize.define('Invoice', {
     allowNull: true
   },
   generationStatus: {
-    type: DataTypes.ENUM('not_started', 'generated', 'error'),
+    type: DataTypes.ENUM('not_started', 'queued', 'generated', 'error'),
     allowNull: false,
     defaultValue: 'not_started'
   },

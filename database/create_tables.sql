@@ -100,7 +100,7 @@ BEGIN
                 ON DELETE CASCADE 
                 ON UPDATE CASCADE,
             CONSTRAINT [CK_invoices_status] CHECK ([status] IN (''pending'', ''paid'', ''cancelled'')),
-            CONSTRAINT [CK_invoices_generationStatus] CHECK ([generationStatus] IN (''not_started'', ''generated'', ''error'')),
+            CONSTRAINT [CK_invoices_generationStatus] CHECK ([generationStatus] IN (''not_started'', ''queued'', ''generated'', ''error'')),
             CONSTRAINT [CK_invoices_emailStatus] CHECK ([emailStatus] IN (''not_scheduled'', ''scheduled'', ''sent'', ''error''))
         );
         

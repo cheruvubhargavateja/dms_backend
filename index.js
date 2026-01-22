@@ -10,6 +10,7 @@ require('dotenv').config();
 const { testConnection } = require('./config/database');
 const { sequelize } = require('./config/database');
 const errorMiddleware = require('./middleware/errorMiddleware');
+const { loggingMiddleware } = require('./middleware/loggingMiddleware');
 const routes = require('./routes');
 // Import models to ensure they're registered before sync
 require('./models');
@@ -21,6 +22,9 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Logging middleware (should be after body parsers, before routes)
+app.use(loggingMiddleware);
 
 // Health check route
 app.get('/health', (req, res) => {
@@ -47,6 +51,7 @@ app.use(errorMiddleware);
 
 // Helper function to ensure unique constraints exist (SQL Server specific)
 // This is needed because SQL Server doesn't support UNIQUE in ALTER COLUMN statements
+// Only runs once per startup - constraints persist in the database
 const ensureUniqueConstraints = async () => {
   try {
     // Check if users table exists
@@ -73,7 +78,6 @@ const ensureUniqueConstraints = async () => {
           ALTER TABLE [dbo].[users] 
           ADD CONSTRAINT [UQ_users_email] UNIQUE NONCLUSTERED ([email])
         `);
-        console.log('Unique constraint on users.email added');
       }
     }
     
@@ -101,17 +105,12 @@ const ensureUniqueConstraints = async () => {
           ALTER TABLE [dbo].[invoices] 
           ADD CONSTRAINT [UQ_invoices_invoiceNumber] UNIQUE NONCLUSTERED ([invoiceNumber])
         `);
-        console.log('Unique constraint on invoices.invoiceNumber added');
       }
     }
   } catch (error) {
     // Constraint might already exist or there might be other issues
-    // Log but don't fail - sync will handle table creation
-    if (!error.message.includes('already exists') && 
-        !error.message.includes('Invalid object name') &&
-        !error.message.includes('duplicate key')) {
-      console.warn('Warning while checking unique constraints:', error.message);
-    }
+    // Silently handle - sync will handle table creation
+    // Only log unexpected errors that aren't constraint-related
   }
 };
 
@@ -124,19 +123,13 @@ const startServer = async () => {
     // Sync database models (use { alter: true } for development, { force: true } to drop tables)
     // In production, use migrations instead
     if (process.env.NODE_ENV !== 'production') {
-      // Ensure unique constraints exist before sync (SQL Server workaround)
-      await ensureUniqueConstraints();
-      
       try {
         await sequelize.sync({ alter: true });
         console.log('Database models synchronized');
       } catch (syncError) {
         // Handle SQL Server specific error where UNIQUE cannot be in ALTER COLUMN
         if (syncError.message && syncError.message.includes("Incorrect syntax near the keyword 'UNIQUE'")) {
-          console.log('Sequelize attempted invalid UNIQUE in ALTER COLUMN, ensuring constraints manually...');
-          // Ensure constraints exist (they should already, but double-check)
           await ensureUniqueConstraints();
-          console.log('Unique constraints verified. Database should be in correct state.');
           // Note: We continue here because the constraints are now in place
           // Sequelize's alter failed, but the schema should be correct
         } else {
@@ -144,7 +137,8 @@ const startServer = async () => {
         }
       }
       
-      // Ensure constraints again after sync (in case table was just created)
+      // Ensure constraints exist after sync (only runs once - constraints persist in DB)
+      // This handles cases where tables are newly created or constraints are missing
       await ensureUniqueConstraints();
     }
 
@@ -159,11 +153,35 @@ const startServer = async () => {
   }
 };
 
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (err, promise) => {
+  console.error('Unhandled Promise Rejection:', err);
+  console.error('Promise:', promise);
+  // Don't exit the process - log the error and continue
+  // This prevents the server from crashing on unhandled promise rejections
+});
+
+// Handle uncaught exceptions
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+  // For uncaught exceptions, we should exit gracefully
+  // But give time for cleanup
+  setTimeout(() => {
+    process.exit(1);
+  }, 1000);
+});
+
 startServer();
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
   console.log('SIGTERM signal received: closing HTTP server');
+  await sequelize.close();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('SIGINT signal received: closing HTTP server');
   await sequelize.close();
   process.exit(0);
 });

@@ -30,7 +30,7 @@ const authMiddleware = async (req, res, next) => {
 
     try {
       // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
 
       // Get user from token
       const user = await User.findByPk(decoded.id, {
@@ -48,6 +48,7 @@ const authMiddleware = async (req, res, next) => {
       req.user = user;
       next();
     } catch (error) {
+      console.error('JWT verification error:', error);
       if (error.name === 'TokenExpiredError') {
         return res.status(401).json({
           success: false,

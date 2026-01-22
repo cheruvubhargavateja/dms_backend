@@ -4,6 +4,7 @@
  * Placeholder for future implementation
  */
 
+const { Op } = require('sequelize');
 const { Invoice } = require('../../models');
 
 const safeJsonParse = (value) => {
@@ -54,6 +55,63 @@ const getUserInvoices = async (userId) => {
   });
 
   return invoices.map(toInvoiceResponse);
+};
+
+/**
+ * Get paginated invoices for a user with search support
+ */
+const getUserInvoicesPaginated = async (userId, options = {}) => {
+  const {
+    page = 1,
+    limit = 10,
+    search = ''
+  } = options;
+
+  const offset = (page - 1) * limit;
+  const whereClause = { userId };
+
+  // Add search conditions if search term is provided
+  if (search && search.trim()) {
+    const searchTerm = `%${search.trim()}%`;
+    whereClause[Op.or] = [
+      { invoiceNumber: { [Op.like]: searchTerm } },
+      { companyName: { [Op.like]: searchTerm } },
+      { emailTo: { [Op.like]: searchTerm } }
+    ];
+  }
+
+  const { count, rows } = await Invoice.findAndCountAll({
+    where: whereClause,
+    order: [['createdAt', 'DESC']],
+    limit: parseInt(limit, 10),
+    offset: parseInt(offset, 10),
+    attributes: [
+      'id',
+      'invoiceNumber',
+      'companyName',
+      'amount',
+      'status',
+      'pickupAt',
+      'expectedEmailAt',
+      'generationStatus',
+      'emailStatus',
+      'pdfGeneratedAt',
+      'emailSentAt',
+      'emailTo',
+      'createdAt',
+      'updatedAt'
+    ]
+  });
+
+  return {
+    invoices: rows.map(toInvoiceResponse),
+    pagination: {
+      page: parseInt(page, 10),
+      limit: parseInt(limit, 10),
+      total: count,
+      totalPages: Math.ceil(count / limit)
+    }
+  };
 };
 
 /**
@@ -238,6 +296,7 @@ const getInvoiceStatus = async (invoiceId, userId) => {
 
 module.exports = {
   getUserInvoices,
+  getUserInvoicesPaginated,
   getInvoiceById,
   createInvoice,
   updateInvoice,
